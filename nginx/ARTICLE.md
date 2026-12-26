@@ -183,7 +183,28 @@ Running `docker compose logs --tail=20` followed by `docker compose down` reveal
 
 ---
 
-## 6. How This Maps to AWS
+## 6. Failover Under Load: The `wrk` Crash Test (and the 98% Outage Trap)
+
+Once round-robin worked, I wanted to see what actually happens when a backend **crashes mid-traffic**. I ran `wrk -t2 -c10 -d10s --latency http://127.0.0.1:8080/fast` and fired `docker compose kill backend2` about 2 seconds in.
+
+Here's what the tuning iterations revealed:
+
+- **Default baseline (`max_fails=1`, `fail_timeout=10s`, `connect=60s`):** `28,811` requests (`2,879 req/s`), `0` `502`s, `1` read error, `p90` jumped from `113.88ms` to `383.53ms`.
+- **Aggressive "tuning" (`max_fails=1`, `fail_timeout=30s`, `connect=1s`):** **`118,100` `502`s out of `120,369` requests (98.1% outage!)**
+  - Why? When `backend2` died, 100% of load slammed `backend1` (Python's `ThreadingHTTPServer`, whose default TCP backlog `request_queue_size` is only **5**).
+  - One connect stalled past `1s`, so `max_fails=1` ejected `backend1` too—for `30s`.
+  - With both backends disabled in shared memory (`zone demo_backend 64k`), all 8 Nginx workers returned `502 no live upstreams` at ~12k req/s.
+- **Final balanced config (`max_fails=3`, `fail_timeout=5s`, `connect=3s`, `read/send=5s`, `proxy_next_upstream error timeout http_502 http_503 http_504`, `tries=2`, `timeout=4s`):**
+  - My live 2-terminal verification run served **`35,911` requests** (`3,588.66 req/s`), `p50: 2.02ms`, **`0` Non-2xx (`502`s)**, and `Socket errors: connect 0, read 2, write 0, timeout 1`—while `/slow` still succeeded in `2.008219s`.
+  - Even better, the logs matched the metrics **1-to-1**: the `2` `read` errors corresponded directly to the `2` `upstream prematurely closed connection while reading upstream` lines (`*20352` and `*8615`). Once a backend dies *mid-response*, no proxy can safely retry it.
+
+![Side-by-side wrk failover test killing backend2 live, showing 0 Non-2xx responses and matching nginx error logs](./failover-tuned-run.jpg)
+
+*(Detailed error-log tail saved in [failover-tuned-logs.jpg](./failover-tuned-logs.jpg); full comparison numbers in [notes.md](./notes.md).)*
+
+---
+
+## 7. How This Maps to AWS
 
 - `backend-net` (custom bridge network) → **Private VPC subnet**
 - `backend1` / `backend2` (no host ports) → **Private ECS tasks / EC2 instances**
@@ -195,9 +216,9 @@ Running `docker compose logs --tail=20` followed by `docker compose down` reveal
 
 ## What's Next
 
-Now that the 2-backend round-robin baseline works, the next experiments are all about **failure and performance**:
-- What happens when one backend dies mid-traffic? (`max_fails`, `fail_timeout`, active health checks)
-- What happens when Nginx's `proxy_read_timeout` is shorter than `/slow`'s 2-second delay? (`504 Gateway Timeout`)
-- Enabling `HTTP/1.1` keep-alive connections between Nginx and upstream backends.
+Now that the 2-backend round-robin and failover baseline works, the next experiments are:
+- Increasing Python's `request_queue_size` (or moving off stdlib `ThreadingHTTPServer`) to reduce ~970ms p99 tail latency and backlog drops.
+- Enabling `HTTP/1.1` `keepalive` connections between Nginx and upstream backends.
+- Dynamic scaling with `docker compose up -d --scale backend=3` + Nginx's `resolver` / `resolve` directive—and eventually moving the exact same `demo-app:latest` image into local **Kubernetes** (`kind` or Docker Desktop K8s) with HPA autoscaling.
 
 *(Publishing note for Medium: Medium doesn't render Markdown tables natively, so the AWS mapping is already formatted as bullets; delete the `Alternate Titles:` block before publishing.)*
