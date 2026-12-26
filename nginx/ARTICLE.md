@@ -141,7 +141,7 @@ docker compose ps
 docker compose exec nginx nginx -t
 ```
 
-*[Insert screenshot 1 here: `docker compose config` output showing `backend1`, `backend2`, read-only bind mount for `nginx.conf`, port `8080 -> 80`, and `backend-infra_backend-net`.]*
+![Output of docker compose config showing backend1, backend2, nginx bind mount, port 8080 mapping, and backend-net](./compose-config.jpg)
 
 Then I hit `/fast` six times, followed by `/health`, `/slow` (with timing), and a missing path:
 
@@ -152,7 +152,7 @@ curl -fsS -w "\ntime: %{time_total}s\n" http://localhost:8080/slow
 curl -i http://localhost:8080/does-not-exist
 ```
 
-*[Insert screenshot 2 here: `docker compose up -d`, `ps`, `nginx -t`, alternating `/fast` responses, `/health`, `/slow`, and `404` output.]*
+![Output of docker compose up -d, ps, nginx -t, alternating /fast requests, /health, /slow, and 404 check](./compose-test.jpg)
 
 Results:
 - `nginx -t` → `syntax is ok` / `test is successful`
@@ -170,7 +170,7 @@ Notice how even `/health`, `/slow`, and `/does-not-exist` kept rotating strictly
 
 Running `docker compose logs --tail=20` followed by `docker compose down` revealed three great infrastructure clues:
 
-*[Insert screenshot 3 here: `docker compose logs --tail=20` and `docker compose down` output.]*
+![Output of docker compose logs --tail=20 showing 8 nginx workers, 192.168.65.1 vs 172.18.0.4, HTTP/1.0 upstream, and docker compose down](./compose-logs-down.jpg)
 
 1. **Two different client IPs:**
    - `nginx-1` logged **`192.168.65.1`** (Docker Desktop's VM host gateway).
@@ -200,4 +200,4 @@ Now that the 2-backend round-robin baseline works, the next experiments are all 
 - What happens when Nginx's `proxy_read_timeout` is shorter than `/slow`'s 2-second delay? (`504 Gateway Timeout`)
 - Enabling `HTTP/1.1` keep-alive connections between Nginx and upstream backends.
 
-*(Publishing note for Medium: replace the three `[Insert screenshot ...]` placeholders with your uploaded terminal screenshots, convert the AWS bullet list or leave as bullets since Medium doesn't render Markdown tables, and delete the `Alternate Titles:` block before publishing.)*
+*(Publishing note for Medium: Medium doesn't render Markdown tables natively, so the AWS mapping is already formatted as bullets; delete the `Alternate Titles:` block before publishing.)*
