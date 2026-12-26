@@ -190,10 +190,12 @@ Once round-robin worked, I wanted to see what actually happens when a backend **
 Here's what the tuning iterations revealed:
 
 - **Default baseline (`max_fails=1`, `fail_timeout=10s`, `connect=60s`):** `28,811` requests (`2,879 req/s`), `0` `502`s, `1` read error, `p90` jumped from `113.88ms` to `383.53ms`.
-- **Aggressive "tuning" (`max_fails=1`, `fail_timeout=30s`, `connect=1s`):** **`118,100` `502`s out of `120,369` requests (98.1% outage!)**
+- **Aggressive "tuning" (`max_fails=1`, `fail_timeout=30s`, `connect=1s`):** **`169,799` `502`s out of `175,618` requests (96.7% outage!)** in my live run (and `118,100 / 120,369` = 98.1% in an earlier run).
   - Why? When `backend2` died, 100% of load slammed `backend1` (Python's `ThreadingHTTPServer`, whose default TCP backlog `request_queue_size` is only **5**).
   - One connect stalled past `1s`, so `max_fails=1` ejected `backend1` too—for `30s`.
-  - With both backends disabled in shared memory (`zone demo_backend 64k`), all 8 Nginx workers returned `502 no live upstreams` at ~12k req/s.
+  - With both backends disabled in shared memory (`zone demo_backend 64k`), all 8 Nginx workers returned `502 no live upstreams` at **`17,557 req/s`** (`p50: 465µs`)—a classic reminder that *higher throughput and lower latency can mean you're failing fast, not succeeding fast!*
+
+![Side-by-side wrk run showing 169,799 Non-2xx 502 responses and no live upstreams errors after aggressive failover tuning](./failover-502-outage.jpg)
 - **Final balanced config (`max_fails=3`, `fail_timeout=5s`, `connect=3s`, `read/send=5s`, `proxy_next_upstream error timeout http_502 http_503 http_504`, `tries=2`, `timeout=4s`):**
   - My live 2-terminal verification run served **`35,911` requests** (`3,588.66 req/s`), `p50: 2.02ms`, **`0` Non-2xx (`502`s)**, and `Socket errors: connect 0, read 2, write 0, timeout 1`—while `/slow` still succeeded in `2.008219s`.
   - Even better, the logs matched the metrics **1-to-1**: the `2` `read` errors corresponded directly to the `2` `upstream prematurely closed connection while reading upstream` lines (`*20352` and `*8615`). Once a backend dies *mid-response*, no proxy can safely retry it.
@@ -201,6 +203,27 @@ Here's what the tuning iterations revealed:
 ![Side-by-side wrk failover test killing backend2 live, showing 0 Non-2xx responses and matching nginx error logs](./failover-tuned-run.jpg)
 
 *(Detailed error-log tail saved in [failover-tuned-logs.jpg](./failover-tuned-logs.jpg); full comparison numbers in [notes.md](./notes.md).)*
+
+### How to Read Those Nginx Error Logs
+
+Every line in the screenshots carries useful clues once you know the anatomy:
+
+```text
+nginx-1 | 192.168.65.1 - - [26/Dec/2026:15:10:25 +0000] "GET /fast HTTP/1.1" 502 157 "-" "-" "-"
+nginx-1 | 2026/12/26 15:10:25 [error] 25#25: *6004 no live upstreams while connecting to upstream, ...
+```
+
+- **`502 157`**: HTTP `502 Bad Gateway` and `157` bytes—Nginx's tiny built-in error page (why `502`s looked so fast).
+- **`25#25`**: worker PID `25` (out of 8 workers, PIDs `21–28`). Multiple workers (`25`, `26`, `27`, `22`) failed together because `zone demo_backend 64k` shares upstream health state across all of them.
+- **`*6004`**: internal connection ID—lets you pair an `[error]` with its `[warn]` line for the exact same request.
+- **`upstream: "http://demo_backend/fast"`** vs. **`"http://172.18.0.3:8000/fast"`**: the group name appears when Nginx has **no** healthy backend left; the IP appears when it actually tried `backend2`.
+
+And what each message actually meant:
+- **`Connection reset by peer` (while reading response header):** `backend2` died before sending headers → **retried** on `backend1`.
+- **`Connection refused`:** `backend2` was already dead → **retried** on `backend1`.
+- **`upstream prematurely closed connection while reading upstream`:** `backend2` died **mid-response** after headers started → **cannot be retried** (caused the `read 2` errors in `wrk`).
+- **`upstream server temporarily disabled`:** failure count hit `max_fails`, so Nginx benched that backend for `fail_timeout` seconds.
+- **`no live upstreams while connecting to upstream`:** every backend was benched at once → instant **`502`**.
 
 ---
 
