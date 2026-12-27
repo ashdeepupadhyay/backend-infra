@@ -91,6 +91,79 @@ docker compose down
    - **Reverse proxy (ingress):** sits in front of **your backend servers**, hiding them from callers (even if the caller is another microservice). Examples: Nginx, AWS ALB, Cloudflare.
    - **Forward proxy (egress):** sits on the **caller's side**, routing outbound traffic to external destinations for IP masking, filtering, or logging. Examples: Squid, corporate proxy, AWS NAT Gateway (for private outbound IP).
 
+## Edge Rate Limiting & Caching (Lab 2)
+
+Added to [`nginx.conf`](nginx.conf) alongside failover tuning:
+
+- **Shared `server {}` defaults:** `proxy_set_header`, timeouts, and `proxy_next_upstream*` live at server level and are inherited by each `location`.
+- **`location = /health`:** never rate-limited or cached (live probe).
+- **`location /fast`:** `limit_req_zone $binary_remote_addr zone=api_limit:10m rate=10r/s;` + `burst=10 nodelay;` + `limit_req_status 429;` (overrides Nginx's `503` default).
+- **`location /slow`:** `proxy_cache demo_cache;` (`keys_zone=demo_cache:10m`, `max_size=64m`, `inactive=60s`), `proxy_cache_valid 200 10s;`, `proxy_cache_use_stale`, and `add_header X-Cache-Status $upstream_cache_status always;`.
+
+### Test Commands & Measured Results
+
+```sh
+docker compose up -d
+docker compose exec nginx nginx -t
+
+# /slow caching: MISS (~2s) -> HIT (<10ms, same host ID)
+curl -sS -D - -w "\ntime: %{time_total}s\n" http://127.0.0.1:8080/slow | grep -E "HTTP/|X-Cache-Status|endpoint|time:"
+curl -sS -D - -w "\ntime: %{time_total}s\n" http://127.0.0.1:8080/slow | grep -E "HTTP/|X-Cache-Status|endpoint|time:"
+wrk -t2 -c10 -d5s --latency http://127.0.0.1:8080/slow
+
+# /fast rate limiting: 200s -> 429s
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do curl -s -o /dev/null -w "%{http_code} " http://127.0.0.1:8080/fast; done; echo
+wrk -t2 -c10 -d5s --latency http://127.0.0.1:8080/fast
+docker compose logs nginx | grep "limiting requests" | head -n 5
+
+docker compose down
+```
+
+Measured output (screenshots: [rate-limit-cache-test.jpg](./rate-limit-cache-test.jpg), [rate-limit-logs.jpg](./rate-limit-logs.jpg)):
+- `/slow` #1: `X-Cache-Status: MISS`, `host: "7b8364b8b500"`, **`2.032434s`**
+- `/slow` #2: `X-Cache-Status: HIT`, `host: "7b8364b8b500"`, **`0.004131s`** (~492× faster)
+- `wrk` on cached `/slow`: **`93,262` reqs in `5.10s`** (`18,285.87 req/s`, `p50: 475µs`, `p99: 3.75ms`)
+- 15 quick `curl`s on `/fast`: `12 × 200`, then `3 × 429`
+- `wrk` on `/fast`: **`104,051` reqs** (`20,396.11 req/s`), **`103,990` `429`s** → only **`61` reqs** reached the backends
+- Warning log: `limiting requests, excess: 10.340 by zone "api_limit", client: 192.168.65.1`
+
+### Sizing & Algorithm Notes
+
+- **`$binary_remote_addr`:** stores IPv4 in **4 bytes** (IPv6 in 16 bytes) instead of up to 15/39 bytes as text. Each active IP state is ~64 bytes on 64-bit systems, so `10m` holds ~160,000 IPv4 entries.
+- **Picking `rate` & `burst`:** measure real user traffic first (e.g. a page load bursts 5–15 parallel API calls → set `burst` to cover normal bursts, `rate` to cap sustained load). Strict auth endpoints often use `5r/m–1r/s`; standard APIs often use `10–50r/s`.
+- **Leaky bucket:** built into Nginx's `ngx_http_limit_req_module` (cannot be swapped for token bucket or sliding window inside `limit_req`). Adding `nodelay` gives token-bucket-like burst handling. For distributed/sliding-window limiting across multiple Nginx nodes, use Redis + Lua (OpenResty), Envoy/Kong, or AWS WAF/API Gateway.
+
+## System Design Perspective: Layered Rate Limiting, Apigee & AWS
+
+In production, rate limiting and routing are split across layers (**defense in depth**):
+
+```mermaid
+flowchart LR
+    C["Client (Browser / App)"] --> E["Edge / WAF\n(Cloudflare / AWS WAF / CloudFront)"]
+    E --> G["API Gateway\n(Apigee / Kong / AWS API GW)"]
+    G --> L["Load Balancer / Proxy\n(ALB / Nginx)"]
+    L --> A["Auth Service\n(password + 5-fail lockout)"]
+    L --> S["Backend Services\n(/orders, /profile, ...)"]
+```
+
+### Public `/auth` vs. Protected APIs (No API Key in the Browser)
+
+- **Why auth endpoints need the strictest limits:** brute-force/credential stuffing, OTP/SMS bombing (direct cost spike), and CPU DoS on slow password hashing (`bcrypt`/`argon2`).
+- **Why not rely on a frontend API key on `/auth`:** anything shipped to a public web page is visible in DevTools. Real secret API keys are only for **server-to-server** calls.
+- **How each layer protects traffic:**
+  - **Public `/auth/login` (no JWT yet):** still passes through the API Gateway (e.g., `api.company.com` points to Apigee, just like `localhost:8080` points to Nginx). Apigee handles **IP-based** `SpikeArrest` / `Quota`, CORS, logging, and routing. The **Auth service** behind it enforces **per-account lockout** (e.g., 5 wrong passwords locks `alice@example.com` regardless of IP) because only it verifies the password hash and owns the user/Redis state.
+  - **Protected APIs after login (`/orders`, `/profile`):** Apigee verifies the **JWT / OAuth token** once at the edge and enforces **per-user / per-plan quotas** (e.g., Free vs. Pro tier) before traffic reaches backend services.
+
+### Do You Still Run Nginx Separately on AWS?
+
+**Usually no.** Most teams replace Nginx's jobs with AWS managed services so they don't patch, scale, or keep Nginx HA themselves:
+- Load balancing, TLS, health checks, failover → **ALB** (+ ACM certificates)
+- Edge response caching → **CloudFront**
+- IP/DDoS rate limiting → **AWS WAF**
+- Per-user / API-key quotas, JWT auth, analytics → **API Gateway** (or **Apigee** / Kong)
+
+Teams still run Nginx on AWS mainly inside **EKS (Kubernetes Ingress Controller)**, as a thin sidecar for custom rewrites/buffering/static assets (e.g., in front of Gunicorn/uWSGI), or for portable multi-cloud configs.
+
 ## AWS Mapping
 
 | Local Compose lab | AWS equivalent |
