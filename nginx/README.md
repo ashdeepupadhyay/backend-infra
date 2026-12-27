@@ -171,6 +171,19 @@ Screenshots: [tls-setup-redirect.jpg](./tls-setup-redirect.jpg), [tls-handshake.
 - **Gotcha #1 (HTTP/2 lowercase headers):** HTTP/2 sends `x-cache-status` instead of `X-Cache-Status`—use `grep -i`.
 - **Gotcha #2 (macOS `.local` mDNS delay):** `.local` triggers Bonjour/mDNS on macOS, adding a ~**5s** delay in `curl` (`7.057s` MISS = `5s + 2s`; `5.043s` HIT = `5s + 0.04s`). Prefer `.test`/`.localhost` for local domains or pass `--resolve demo.local:8443:127.0.0.1`.
 
+### Before vs. After TLS Termination
+
+| Leg / Detail | Before (HTTP only) | After (TLS termination at Nginx) |
+|---|---|---|
+| **Browser/curl → Nginx** | Plain HTTP (`http://localhost:8080`, `HTTP/1.1`) | Encrypted HTTPS (`https://demo.local:8443`, `TLSv1.3` + `HTTP/2`) |
+| **Plain `http://:8080` request** | Served directly (`200 OK`) | Redirected (`301` → `https://demo.local:8443/...`) |
+| **Browser indicator** | Not secure | Connection is secure (`mkcert` CA) |
+| **Nginx → `backend1`/`backend2`** | Plain HTTP (`HTTP/1.0`) | Unchanged — still plain HTTP (`HTTP/1.0`) inside `backend-net` |
+| **Python `server.py` code** | No TLS/cert code | Unchanged — zero TLS/cert code |
+| **Headers sent to backend** | `Host`, `X-Real-IP`, `X-Forwarded-For` | Adds `X-Forwarded-Proto: https` |
+
+Proof in logs: `curl -v` shows `TLSv1.3`, `ALPN: server accepted h2`, and `server: nginx/1.27.5` at the edge, while `docker compose logs backend1 backend2 --tail=5` shows plain `"GET /health HTTP/1.0" 200` on the backend.
+
 ### AWS Mapping (TLS)
 
 - `mkcert` CA & certs → **AWS Certificate Manager (ACM)**

@@ -142,6 +142,14 @@ Opening `http://localhost:8001/slow` (plain HTTP direct to a container) vs. `htt
 
 Same backend Python code, zero changes to `server.py`—Nginx handles all encryption and gives Chrome a real **Connection is secure** padlock.
 
+### What Actually Changed (Before vs. After)
+- **Browser/`curl` → Nginx:** went from plain `HTTP/1.1` on `:8080` (**Not secure**) to encrypted **`TLSv1.3` + `HTTP/2`** on `:8443` (**Connection is secure**).
+- **Plain `http://:8080`:** now redirects with `301` to `https://demo.local:8443/...`.
+- **Nginx → `backend1`/`backend2`:** **unchanged**—still plain `HTTP/1.0` inside `backend-net`, with `server.py` untouched.
+- **Headers sent upstream:** adds **`X-Forwarded-Proto: https`** so backends know the caller originally used HTTPS.
+
+That split is literally **TLS termination**: HTTPS ends at `server: nginx/1.27.5` (proven by `curl -v`), while backends still log plain `"GET /health HTTP/1.0" 200`.
+
 ---
 
 ## 6. Two Real-World Gotchas I Caught in the Test
