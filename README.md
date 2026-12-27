@@ -4,4 +4,7 @@ Hands-on infrastructure labs.
 ## Labs
 
 - [`demo-app/`](demo-app/README.md) — Zero-dependency Python backend, Docker fundamentals, request flow, layer inspection, and AWS mapping. ([Article draft](demo-app/ARTICLE.md))
-- [`nginx/`](nginx/README.md) — Docker Compose with 2 private backends behind Nginx: round-robin failover ([Article](nginx/ARTICLE.md), [notes](nginx/notes.md)) and edge rate limiting & caching ([Article](nginx/ARTICLE-rate-limit-cache.md)).
+- [`nginx/`](nginx/README.md) — Docker Compose with 2 private backends behind Nginx:
+  - Lab 1: Round-robin & failover tuning ([Article](nginx/ARTICLE.md), [notes](nginx/notes.md))
+  - Lab 2: Edge rate limiting & proxy caching ([Article](nginx/ARTICLE-rate-limit-cache.md))
+  - Lab 3: Local HTTPS with `mkcert` & TLS termination ([Article](nginx/ARTICLE-https-tls.md))

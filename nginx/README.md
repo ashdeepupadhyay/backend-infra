@@ -133,6 +133,50 @@ Measured output (screenshots: [rate-limit-cache-test.jpg](./rate-limit-cache-tes
 - **Picking `rate` & `burst`:** measure real user traffic first (e.g. a page load bursts 5–15 parallel API calls → set `burst` to cover normal bursts, `rate` to cap sustained load). Strict auth endpoints often use `5r/m–1r/s`; standard APIs often use `10–50r/s`.
 - **Leaky bucket:** built into Nginx's `ngx_http_limit_req_module` (cannot be swapped for token bucket or sliding window inside `limit_req`). Adding `nodelay` gives token-bucket-like burst handling. For distributed/sliding-window limiting across multiple Nginx nodes, use Redis + Lua (OpenResty), Envoy/Kong, or AWS WAF/API Gateway.
 
+## Local Production-Like HTTPS (Lab 3)
+
+Added TLS termination with `mkcert`, `/etc/hosts`, HTTP/2, and an HTTP→HTTPS redirect:
+
+- [`../docker-compose.yml`](../docker-compose.yml): publishes `"8443:443"` and mounts `./certs:/etc/nginx/certs:ro` (already gitignored via `.gitignore`: `certs/`, `*.pem`, `*.key`, `*.crt`).
+- [`nginx.conf`](nginx.conf):
+  - Port `80` redirects with `return 301 https://$host:8443$request_uri;`.
+  - Port `443 ssl` enables `http2 on;`, `TLSv1.2 TLSv1.3`, and `proxy_set_header X-Forwarded-Proto $scheme;`.
+  - Backends stay plain HTTP inside `backend-net` (**TLS termination** at Nginx).
+
+### Setup & Verify
+
+```sh
+# One-time setup (requires macOS password)
+mkcert -install
+mkdir -p certs
+mkcert -cert-file certs/demo.local.pem -key-file certs/demo.local-key.pem demo.local localhost 127.0.0.1 ::1
+echo "127.0.0.1 demo.local" | sudo tee -a /etc/hosts
+
+# Start & test
+docker compose up -d
+docker compose exec nginx nginx -t
+curl -i http://demo.local:8080/health                                # 301 -> https://demo.local:8443/health
+curl -v https://demo.local:8443/health                               # TLSv1.3 + h2 + verify ok (no -k!)
+curl -sS -D - --resolve demo.local:8443:127.0.0.1 -w "\ntime: %{time_total}s\n" https://demo.local:8443/slow | grep -iE "HTTP/|x-cache-status|endpoint|time:"
+docker compose down
+```
+
+### Verified Results & Two Gotchas
+
+Screenshots: [tls-setup-redirect.jpg](./tls-setup-redirect.jpg), [tls-handshake.jpg](./tls-handshake.jpg), [tls-http2-response.jpg](./tls-http2-response.jpg), [tls-browser-secure.jpg](./tls-browser-secure.jpg), [tls-browser-insecure.jpg](./tls-browser-insecure.jpg).
+
+- **`301` redirect:** `http://demo.local:8080/health` → `Location: https://demo.local:8443/health`.
+- **TLS handshake:** `TLSv1.3 / AEAD-CHACHA20-POLY1305-SHA256`, `ALPN: server accepted h2`, `subjectAltName: host "demo.local" matched cert's "demo.local"`, `SSL certificate verify ok.`
+- **Browser:** Chrome shows **Connection is secure** on `https://demo.local:8443/health` vs. **Your connection to this site is not secure** on plain HTTP `localhost:8001/slow`.
+- **Gotcha #1 (HTTP/2 lowercase headers):** HTTP/2 sends `x-cache-status` instead of `X-Cache-Status`—use `grep -i`.
+- **Gotcha #2 (macOS `.local` mDNS delay):** `.local` triggers Bonjour/mDNS on macOS, adding a ~**5s** delay in `curl` (`7.057s` MISS = `5s + 2s`; `5.043s` HIT = `5s + 0.04s`). Prefer `.test`/`.localhost` for local domains or pass `--resolve demo.local:8443:127.0.0.1`.
+
+### AWS Mapping (TLS)
+
+- `mkcert` CA & certs → **AWS Certificate Manager (ACM)**
+- Nginx `listen 443 ssl` → **ALB HTTPS listener** (`X-Forwarded-Proto: https`)
+- Port `80` `301` redirect → **ALB HTTP→HTTPS redirect rule**
+
 ## System Design Perspective: Layered Rate Limiting, Apigee & AWS
 
 In production, rate limiting and routing are split across layers (**defense in depth**):
