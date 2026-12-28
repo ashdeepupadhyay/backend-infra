@@ -17,6 +17,7 @@ docker compose exec backend1 sh -c "cat /proc/net/tcp | wc -l"
 | Stage | Change | Reqs (5s) | Req/sec | p50 | p90 | p99 | Max | Timeouts | `/proc/net/tcp` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | **0 (Baseline)** | `HTTP/1.0`, `backlog=5`, no `keepalive` | 24,531 | 4,903.13 | 2.18ms | 694.51ms | **1.01s** | 1.26s | **2** | **5,298** |
+| **0 (Manual before)** | Same baseline (`perf-keepalive-before.jpg`) | 23,270 | 4,646.17 | 2.30ms | 685.74ms | **1.00s** | 1.07s | **2** | **5,047** |
 | **1** | `request_queue_size = 128` only | 15,418 | 3,069.72 | 5.87ms | 17.87ms | 266.94ms | 394.47ms | 0 | 4,447 |
 | **2** | `+ HTTP/1.1` + `keepalive 32` (no `TCP_NODELAY`) | 2,929 | **580.73** | **42.18ms** | 45.64ms | 68.96ms | 116.74ms | 0 | **13** |
 | **3 (Immediate re-run)** | `+ disable_nagle_algorithm = True` | 9,767 | 1,933.21 | 6.78ms | 96.79ms | 227.28ms | 303.01ms | 0 | 23 |
@@ -59,8 +60,8 @@ Unit tests (`make -C demo-app test`): **4/4 passed in `0.521s`**.
 
 ## Screenshots
 
+- **Before:** [perf-keepalive-before.jpg](./perf-keepalive-before.jpg)
 - **After:** [perf-keepalive-after.jpg](./perf-keepalive-after.jpg)
-- **Before:** *(not yet captured — upload as `nginx/perf-keepalive-before.jpg` to pair with After)*
 
 ## Why All 6 Lines Matter Together
 

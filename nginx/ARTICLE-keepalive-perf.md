@@ -33,7 +33,7 @@ Baseline results (`HTTP/1.0`, `request_queue_size = 5`, no Nginx `keepalive`):
 - **Timeouts:** `2`
 - **TCP sockets (`/proc/net/tcp`):** **`5,298`** (mostly `TIME_WAIT` churn—a fast path to ephemeral port exhaustion in production!)
 
-*[Insert Before screenshot here once captured: `nginx/perf-keepalive-before.jpg`]*
+![Baseline wrk run showing 4,646.17 req/s, 1.00s p99, 2 timeouts, HTTP/1.0 backend logs, and 5,047 TCP sockets](./perf-keepalive-before.jpg)
 
 ---
 
@@ -113,14 +113,14 @@ Re-running the exact same `wrk` benchmark gave completely transformed numbers:
 
 ![Output of tuned wrk run showing 8,697.86 req/s, 14.37ms p99, HTTP/1.1 backend logs, 68 TCP sockets, and docker compose down](./perf-keepalive-after.jpg)
 
-### Before vs. After (Clean Run)
-- **Requests/sec:** `4,903.13` → **`8,697.86`** (**1.8× higher**)
-- **p50 latency:** `2.18ms` → **`1.92ms`**
-- **p90 latency:** `694.51ms` → **`5.31ms`** (**131× lower**)
-- **p99 latency:** `1.01s` → **`14.37ms`** (**70× lower**)
-- **Max latency:** `1.26s` → **`46.36ms`** (**27× lower**)
+### Before vs. After (Your Paired Screenshots)
+- **Requests/sec:** `4,646.17` → **`8,697.86`** (**1.87× higher**)
+- **p50 latency:** `2.30ms` → **`1.92ms`**
+- **p90 latency:** `685.74ms` → **`5.31ms`** (**129× lower**)
+- **p99 latency:** `1.00s` → **`14.37ms`** (**70× lower**)
+- **Max latency:** `1.07s` → **`46.36ms`** (**23× lower**)
 - **Timeouts:** `2` → **`0`**
-- **`/proc/net/tcp` sockets:** `5,298` → **`68`** (**78× fewer**)
+- **`/proc/net/tcp` sockets:** `5,047` → **`68`** (**74× fewer**)
 
 *(Note: I also saw one noisy intermediate run at `1,933 req/s` right after back-to-back Docker rebuilds—always re-run benchmarks on a quiet host before trusting a single number! Full log of every stage is in [notes-perf.md](./notes-perf.md).)*
 
@@ -157,4 +157,4 @@ With all 6 lines:   Request → reuse open HTTP/1.1 socket (no handshake, no 40m
 - **Self-managed Nginx (EC2 or EKS Ingress):**
   - You **do** still configure `keepalive`, `proxy_http_version 1.1;`, and `proxy_set_header Connection "";`—forgetting any one of those three is one of the most common Nginx misconfigurations in production.
 
-*(Publishing note for Medium: Medium renders these bullets cleanly—delete the `Alternate Titles:` block before publishing, and drop in `perf-keepalive-before.jpg` if you capture a matching baseline screenshot.)*
+*(Publishing note for Medium: Medium renders these bullets cleanly—just delete the `Alternate Titles:` block before publishing.)*
