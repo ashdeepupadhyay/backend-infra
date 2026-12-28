@@ -221,6 +221,8 @@ flowchart LR
 
 Teams still run Nginx on AWS mainly inside **EKS (Kubernetes Ingress Controller)**, as a thin sidecar for custom rewrites/buffering/static assets (e.g., in front of Gunicorn/uWSGI), or for portable multi-cloud configs.
 
+- [notes-perf.md](notes-perf.md) — Day 2 upstream performance lab (`HTTP/1.1` `keepalive 32`, `request_queue_size = 128`, `TCP_NODELAY` fixing the 40ms Nagle stall): `4,903 → 8,698 req/s`, `p99: 1.01s → 14.37ms`, `/proc/net/tcp: 5,298 → 68`. ([Article draft](ARTICLE-keepalive-perf.md))
+
 ## AWS Mapping
 
 | Local Compose lab | AWS equivalent |

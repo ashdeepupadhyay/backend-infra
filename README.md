@@ -8,3 +8,4 @@ Hands-on infrastructure labs.
   - Lab 1: Round-robin & failover tuning ([Article](nginx/ARTICLE.md), [notes](nginx/notes.md))
   - Lab 2: Edge rate limiting & proxy caching ([Article](nginx/ARTICLE-rate-limit-cache.md))
   - Lab 3: Local HTTPS with `mkcert` & TLS termination ([Article](nginx/ARTICLE-https-tls.md))
+  - Day 2: Upstream `HTTP/1.1` `keepalive`, `backlog=128`, & `TCP_NODELAY` ([Article](nginx/ARTICLE-keepalive-perf.md), [notes](nginx/notes-perf.md))

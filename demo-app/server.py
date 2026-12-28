@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 class DemoServer(ThreadingHTTPServer):
     allow_reuse_address = True
+    request_queue_size = 128
 
     def __init__(self, server_address, slow_delay_sec=2.0):
         self.slow_delay_sec = slow_delay_sec
@@ -16,6 +17,11 @@ class DemoServer(ThreadingHTTPServer):
 
 
 class DemoHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    # Prevent Nagle + Delayed-ACK ~40ms stall on keep-alive sockets when headers
+    # and JSON body are sent in separate writes
+    disable_nagle_algorithm = True
+
     def do_GET(self):
         path = urlsplit(self.path).path
 
