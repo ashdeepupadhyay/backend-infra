@@ -11,3 +11,4 @@ Hands-on infrastructure labs.
   - Day 2: Upstream `HTTP/1.1` `keepalive`, `backlog=128`, & `TCP_NODELAY` ([Article](nginx/ARTICLE-keepalive-perf.md), [notes](nginx/notes-perf.md))
 - [`observability/`](observability/README.md) — Structured JSON access logs, `nginx-prometheus-exporter` sidecar, Prometheus, and auto-provisioned Grafana dashboards. ([Article draft](observability/ARTICLE.md))
 - [`k8s/`](k8s/README.md) — Local Kubernetes (`kind`) deploying `demo-app:latest` with Deployment, Service, Ingress, `metrics-server`, and live HPA autoscaling (`2 → 5` Pods). ([Article draft](k8s/ARTICLE.md))
+- [`tracing/`](tracing/README.md) — Distributed tracing with OpenTelemetry + Jaeger (`gateway-service` → `demo-backend` via W3C `traceparent`). ([Article draft](tracing/ARTICLE.md))
