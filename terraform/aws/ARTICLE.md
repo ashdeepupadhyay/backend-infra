@@ -27,6 +27,14 @@ Inside `terraform/aws/`:
 - **`alb.tf`** — Application Load Balancer with `idle_timeout = 60` (matching our Day 2 keep-alive rule: keep app keep-alive slightly longer, like `65s`), `/health` target group, and conditional `HTTP:80 → HTTPS:443` `HTTP_301` redirect when `certificate_arn` is supplied.
 - **`ecs.tf`** — ECS Fargate cluster & service in private subnets (`assign_public_ip = false`), `ignore_changes = [desired_count]` so Terraform doesn't fight auto scaling, and Target Tracking scaling **`2 → 5` tasks at `50%` CPU** with **`scale_in_cooldown = 300`** (matching our K8s HPA 5-minute window!).
 
+### Quick Map: Every Local Lab → AWS Resource
+- `demo-app:latest` + Trivy CI scan → **`aws_ecr_repository.demo_app`** (`IMMUTABLE` + `scan_on_push`)
+- Compose `backend-net` (private backends, no host ports) → **2 private subnets + NAT Gateway + `aws_security_group.ecs`**
+- Nginx `80 → 443` redirect + `mkcert` TLS termination → **`aws_lb` + `aws_lb_listener`** (`HTTP_301` + TLS 1.3 ACM)
+- Nginx `keepalive` (`60s` upstream timeout) → **`aws_lb.demo_app.idle_timeout = 60`** *(set backend keep-alive to `65s`)*
+- Nginx JSON stdout logs → **`aws_cloudwatch_log_group.demo_app`** (`awslogs` driver)
+- K8s `Deployment` + `HPA` (`2 → 5`, `300s` cooldown) → **`aws_ecs_service` + `aws_appautoscaling_policy`**
+
 ---
 
 ## 2. Unit-Testing Infrastructure With `mock_provider "aws" {}`

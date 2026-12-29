@@ -1,3 +1,5 @@
+# Local equivalent: local `demo-app:latest` + Trivy CI scan -> ECR (immutable tags + scan_on_push)
+# Local equivalent: Nginx JSON stdout logs -> CloudWatch Log Group (14-day retention)
 resource "aws_ecr_repository" "demo_app" {
   name                 = var.project_name
   image_tag_mutability = "IMMUTABLE"

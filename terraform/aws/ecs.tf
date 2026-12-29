@@ -1,3 +1,4 @@
+# Local equivalent: Docker Compose `backend1`/`backend2` & K8s Deployment + HPA (2..5 @ 50% CPU, 300s cooldown)
 resource "aws_ecs_cluster" "demo_app" {
   name = "${var.project_name}-cluster"
 }

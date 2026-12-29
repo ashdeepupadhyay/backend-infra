@@ -1,3 +1,5 @@
+# Local equivalent: Docker Compose bridge network (`backend-net`), private backends with no host ports,
+# and egress-only outbound routing (NAT Gateway).
 locals {
   azs = ["${var.aws_region}a", "${var.aws_region}b"]
 }

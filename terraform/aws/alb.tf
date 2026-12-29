@@ -1,3 +1,4 @@
+# Local equivalent: Nginx reverse proxy (:8080 -> 301 -> :8443) + mkcert TLS termination + /health upstream checks
 locals {
   enable_https = var.certificate_arn != ""
 }
