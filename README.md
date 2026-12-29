@@ -12,3 +12,4 @@ Hands-on infrastructure labs.
 - [`observability/`](observability/README.md) — Structured JSON access logs, `nginx-prometheus-exporter` sidecar, Prometheus, and auto-provisioned Grafana dashboards. ([Article draft](observability/ARTICLE.md))
 - [`k8s/`](k8s/README.md) — Local Kubernetes (`kind`) deploying `demo-app:latest` with Deployment, Service, Ingress, `metrics-server`, and live HPA autoscaling (`2 → 5` Pods). ([Article draft](k8s/ARTICLE.md))
 - [`tracing/`](tracing/README.md) — Distributed tracing with OpenTelemetry + Jaeger (`gateway-service` → `demo-backend` via W3C `traceparent`). ([Article draft](tracing/ARTICLE.md))
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — GitHub Actions CI/CD running `demo-app` unit tests, Compose validation, `kubeconform` K8s checks, SHA-tagged image build, and Trivy security scan on every push/PR. ([Notes](ci/README.md), [Article draft](ci/ARTICLE.md))
