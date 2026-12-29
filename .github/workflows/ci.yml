@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-python:
+    name: Unit Tests (demo-app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unittest suite
+        run: python -m unittest discover -s demo-app -t demo-app -v
+
+  validate-compose:
+    name: Validate Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate root docker-compose.yml
+        run: docker compose -f docker-compose.yml config -q
+
+      - name: Validate tracing/docker-compose.yml
+        run: docker compose -f tracing/docker-compose.yml config -q
+
+  validate-k8s:
+    name: Validate Kubernetes Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar -xz -C /tmp
+          sudo mv /tmp/kubeconform /usr/local/bin/kubeconform
+
+      - name: Validate manifests with kubeconform
+        run: |
+          kubeconform -strict -summary \
+            k8s/deployment.yaml \
+            k8s/service.yaml \
+            k8s/ingress.yaml \
+            k8s/hpa.yaml
+
+  build-and-scan:
+    name: Build & Trivy Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build demo-app image tagged with git SHA
+        run: docker build -t demo-app:${{ github.sha }} ./demo-app
+
+      - name: Scan demo-app with Trivy (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: demo-app:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          # Report-only so first run shows findings without blocking;
+          # set exit-code to "1" to fail PRs on fixable HIGH/CRITICAL CVEs.
+          exit-code: "0"
