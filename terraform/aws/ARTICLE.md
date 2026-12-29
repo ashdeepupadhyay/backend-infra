@@ -35,6 +35,25 @@ Inside `terraform/aws/`:
 - Nginx JSON stdout logs → **`aws_cloudwatch_log_group.demo_app`** (`awslogs` driver)
 - K8s `Deployment` + `HPA` (`2 → 5`, `300s` cooldown) → **`aws_ecs_service` + `aws_appautoscaling_policy`**
 
+### Request Flow: Local vs. AWS (All Components)
+
+```text
+LOCAL (Docker Compose / kind)                 AWS (terraform/aws/)
+─────────────────────────────                 ────────────────────
+Browser / curl                                Internet Users
+  │ HTTP :8080 (301) / HTTPS :8443 (mkcert)     │ HTTP :80 (301) / HTTPS :443 (ACM)
+  ▼                                             ▼
+Nginx Reverse Proxy                           ALB (2 public subnets, alb_sg)
+  │ keepalive (60s) · /health · rate limit      │ idle_timeout=60s · /health TG
+  │ backend-net (private bridge, no host port)  │ 2 private subnets (ecs_sg: ALB only)
+  ▼                                             ▼
+demo-app ×2 (K8s HPA: 2..5, 300s cooldown)    ECS Fargate ×2 (Auto Scaling: 2..5, 300s)
+  ├── Outbound: direct container bridge         ├── Outbound: NAT Gateway (public subnet)
+  ├── Logs: JSON stdout (Prometheus/Grafana)    ├── Logs: CloudWatch Logs (/ecs/demo-app, 14d)
+  ├── Traces: OpenTelemetry → Jaeger            ├── Traces: ADOT → AWS X-Ray
+  └── Image: demo-app:latest + Trivy CI         └── Image: ECR (IMMUTABLE + scan_on_push)
+```
+
 ---
 
 ## 2. Unit-Testing Infrastructure With `mock_provider "aws" {}`

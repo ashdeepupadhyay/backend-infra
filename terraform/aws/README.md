@@ -13,6 +13,26 @@ flowchart LR
     ECR["ECR (immutable tags,\nscan_on_push = true)"] -.-> ECS
 ```
 
+## Request Flow: Local Setup vs. AWS (All Components)
+
+```mermaid
+flowchart TB
+    subgraph LOCAL["Local Stack (Docker Compose / kind)"]
+        LC["Browser / curl"] -->|"HTTP :8080 -> 301\nHTTPS :8443 (mkcert TLS 1.3)"| LN["Nginx Reverse Proxy\n(rate limit, cache, keepalive 60s)"]
+        LN -->|"backend-net (private)\nHTTP/1.1 + /health"| LB["demo-app x2..5\n(Compose / kind HPA 300s)"]
+        LB -.-> LL["JSON stdout logs\n+ Prometheus / Grafana / Jaeger"]
+        LIMG["demo-app:latest\n+ GitHub Actions Trivy"] -.-> LB
+    end
+
+    subgraph AWS["AWS Stack (terraform/aws/)"]
+        AC["Internet Users"] -->|"HTTP :80 -> 301\nHTTPS :443 (ACM TLS 1.3)"| AALB["ALB (public subnets)\nidle_timeout = 60s"]
+        AALB -->|"private subnets, ALB SG only\nHTTP + /health"| AECS["ECS Fargate x2..5\n(Auto Scaling 50% CPU, 300s)"]
+        AECS --> ANAT["NAT Gateway\n(outbound egress)"]
+        AECS -.-> ACW["CloudWatch Logs (14d)\n(+ AMP / AMG / X-Ray)"]
+        AECR["ECR (IMMUTABLE)\n+ scan_on_push"] -.-> AECS
+    end
+```
+
 ## Files
 
 - [`providers.tf`](providers.tf) — Terraform `>= 1.7.0`, `hashicorp/aws ~> 5.0` (locked at `v5.100.0`).
