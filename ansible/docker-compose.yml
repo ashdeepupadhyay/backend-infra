@@ -1,0 +1,24 @@
+services:
+  web1:
+    build:
+      context: .
+      dockerfile: Dockerfile.target
+    image: ansible-target:latest
+    hostname: web1
+    ports:
+      - "2221:22"
+      - "8101:80"
+    volumes:
+      - ./.ssh/id_ed25519.pub:/tmp/authorized_keys:ro
+
+  web2:
+    build:
+      context: .
+      dockerfile: Dockerfile.target
+    image: ansible-target:latest
+    hostname: web2
+    ports:
+      - "2222:22"
+      - "8102:80"
+    volumes:
+      - ./.ssh/id_ed25519.pub:/tmp/authorized_keys:ro

@@ -1,0 +1,14 @@
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location = /health {
+        default_type application/json;
+        return 200 '{"status":"ok","host":"{{ inventory_hostname }}","env":"{{ app_env }}"}\n';
+    }
+
+    location / {
+        root /var/www/html;
+        index index.html;
+    }
+}
