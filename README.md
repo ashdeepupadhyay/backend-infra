@@ -15,3 +15,4 @@ Hands-on infrastructure labs.
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — GitHub Actions CI/CD running `demo-app` unit tests, Compose validation, `kubeconform` K8s checks, SHA-tagged image build, and Trivy security scan on every push/PR. ([Notes](ci/README.md), [Article draft](ci/ARTICLE.md))
 - [`terraform/docker/`](terraform/docker/README.md) — Live Terraform (`init → apply → drift → heal → destroy`) on Docker Desktop with \$0 cost. ([Article draft](terraform/docker/ARTICLE.md))
 - [`terraform/aws/`](terraform/aws/README.md) — Production-style AWS ECS/ALB/ECR/VPC Terraform blueprint verified with `mock_provider "aws"` `terraform test` (\$0, no AWS account). ([Article draft](terraform/aws/ARTICLE.md))
+- [`argocd/`](argocd/README.md) — Argo CD GitOps on `kind` syncing `k8s/` from GitHub with live self-healing drift (`selfHeal: true`). ([Article draft](argocd/ARTICLE.md))

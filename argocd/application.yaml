@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-app
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ashdeepupadhyay/backend-infra.git
+    targetRevision: main
+    path: k8s
+    directory:
+      # k8s/kind-config.yaml is a kind CLI config, not a Kubernetes manifest
+      exclude: "kind-config.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true      # delete resources removed from Git
+      selfHeal: true   # revert manual kubectl drift automatically
+    syncOptions:
+      - CreateNamespace=true
