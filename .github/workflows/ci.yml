@@ -73,3 +73,23 @@ jobs:
           # Report-only so first run shows findings without blocking;
           # set exit-code to "1" to fail PRs on fixable HIGH/CRITICAL CVEs.
           exit-code: "0"
+
+  validate-terraform:
+    name: Validate & Test Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive terraform/
+
+      - name: Validate and unit-test AWS blueprint (mock provider)
+        working-directory: terraform/aws
+        run: |
+          terraform init -backend=false
+          terraform validate
+          terraform test
