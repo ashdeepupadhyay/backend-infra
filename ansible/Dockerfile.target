@@ -1,0 +1,12 @@
+FROM alpine:3.21
+
+RUN apk add --no-cache openssh-server python3 \
+    && ssh-keygen -A \
+    && mkdir -p /root/.ssh && chmod 700 /root/.ssh \
+    && sed -i 's/#PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config \
+    && sed -i 's/#PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config \
+    && passwd -u root 2>/dev/null || true
+
+EXPOSE 22 80
+
+CMD ["sh", "-c", "cp /tmp/authorized_keys /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys && exec /usr/sbin/sshd -D -e"]

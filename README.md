@@ -16,3 +16,4 @@ Hands-on infrastructure labs.
 - [`terraform/docker/`](terraform/docker/README.md) — Live Terraform (`init → apply → drift → heal → destroy`) on Docker Desktop with \$0 cost. ([Article draft](terraform/docker/ARTICLE.md))
 - [`terraform/aws/`](terraform/aws/README.md) — Production-style AWS ECS/ALB/ECR/VPC Terraform blueprint verified with `mock_provider "aws"` `terraform test` (\$0, no AWS account). ([Article draft](terraform/aws/ARTICLE.md))
 - [`argocd/`](argocd/README.md) — Argo CD GitOps on `kind` syncing `k8s/` from GitHub with live self-healing drift (`selfHeal: true`). ([Article draft](argocd/ARTICLE.md))
+- [`ansible/`](ansible/README.md) — Agentless Ansible over real SSH configuring 2 Alpine containers with Jinja2 templates, handlers, and verified idempotency (`changed=5 → changed=0`). ([Article draft](ansible/ARTICLE.md))

@@ -1,0 +1,64 @@
+---
+- name: Configure web servers with Nginx (idempotent lab)
+  hosts: web
+  become: false
+
+  tasks:
+    - name: Check if nginx and curl are already installed
+      ansible.builtin.command: apk info -e nginx curl
+      register: pkg_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install nginx and curl packages
+      ansible.builtin.command: apk add --no-cache nginx curl
+      when: pkg_check.rc != 0
+      changed_when: true
+
+    - name: Ensure web root directory exists
+      ansible.builtin.file:
+        path: /var/www/html
+        state: directory
+        mode: "0755"
+
+    - name: Render index.html from Jinja2 template
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: /var/www/html/index.html
+        mode: "0644"
+
+    - name: Render nginx site config from Jinja2 template
+      ansible.builtin.template:
+        src: templates/default.conf.j2
+        dest: /etc/nginx/http.d/default.conf
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Check if nginx master process is running
+      ansible.builtin.shell: "pgrep -f '[n]ginx: master' >/dev/null"
+      register: nginx_running
+      changed_when: false
+      failed_when: false
+
+    - name: Start nginx daemon if not running
+      ansible.builtin.command: nginx
+      when: nginx_running.rc != 0
+      changed_when: true
+
+    - name: Verify /health endpoint returns 200
+      ansible.builtin.uri:
+        url: http://127.0.0.1/health
+        status_code: 200
+        return_content: true
+      register: health_resp
+      changed_when: false
+
+    - name: Print /health response
+      ansible.builtin.debug:
+        msg: "{{ health_resp.content | trim }}"
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.command: nginx -s reload
+      when: nginx_running is defined and nginx_running.rc == 0
+      changed_when: true

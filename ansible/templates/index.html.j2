@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html>
+<head><title>{{ inventory_hostname }} ({{ app_env }})</title></head>
+<body>
+  <h1>Configured by Ansible</h1>
+  <p>Host: <strong>{{ inventory_hostname }}</strong></p>
+  <p>Env: <strong>{{ app_env }}</strong></p>
+  <p>OS: <strong>{{ ansible_distribution }} {{ ansible_distribution_version }}</strong></p>
+</body>
+</html>
