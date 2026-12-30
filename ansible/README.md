@@ -93,6 +93,41 @@ flowchart LR
 - [ansible-run1-changed.jpg](./ansible-run1-changed.jpg) — Run 1 (`ok=10 changed=5 failed=0`).
 - [ansible-run2-idempotent.jpg](./ansible-run2-idempotent.jpg) — Run 2 (`ok=8 changed=0 failed=0`) + `verify`.
 
+## Semaphore UI (Web UI for Ansible)
+
+Runs the exact same [`playbook.yml`](playbook.yml) from a browser UI (`http://localhost:3001`, `admin` / `admin` local lab only) right next to `web1` and `web2` using **SQLite** (BoltDB was removed in Semaphore `v2.19+`).
+
+```mermaid
+flowchart LR
+    U["Browser UI\n(localhost:3001)"] --> S["Semaphore Server\n(Go binary, ~50 MB)"]
+    S --- DB["SQLite / Postgres\n(history, RBAC, Key Store)"]
+    S --- SCH["Scheduler / Webhooks\n(cron & Git auto-run)"]
+    S --> R["Task Runner\n(Ansible / Terraform / Bash)"]
+    R -->|"reads /workspace\n(or Git clone in prod)"| REPO["Playbook + Inventory"]
+    R -->|"SSH (agentless push)"| W1["web1:22"]
+    R -->|"SSH (agentless push)"| W2["web2:22"]
+```
+
+- [`inventory-docker.ini`](inventory-docker.ini) — uses Docker DNS (`web1:22`, `web2:22`) with `app_env=semaphore-ui`.
+- **UI setup:** Project `demo-infra` → Key Store (`local-ssh-key`, `ansible/.ssh/id_ed25519`) → Repository (`/workspace`, Access Key `None`) → Inventory (`docker-web`, `File`, `inventory-docker.ini`) → Task Template (`playbook.yml`) → **Run** (uncheck `Dry Run`).
+- **Semaphore UI (CE) vs. Semaphore Pro vs. AWX:**
+  - **Semaphore UI (free CE):** ~50 MB single container + SQLite; supports Ansible, Terraform, Terragrunt, OpenTofu, and Bash. Raw **LOG** & **DETAILS** tabs and independent task templates.
+  - **Semaphore Pro (paid):** adds visual **Workflows Pro** (DAGs), custom **Executor image**, and the parsed per-host **SUMMARY** tab (in CE, that tab displays a fake `prod.example.com` preview behind a `DEMO data` banner).
+  - **AWX (open-source Ansible Tower):** ~4–6 GB RAM on Kubernetes (`awx-operator` + Postgres + Redis + Receptor + per-job **Execution Environment** pods); includes **free built-in visual DAG Workflow Job Templates**, per-host summaries, surveys, and enterprise RBAC/SSO.
+- **Production checklist:**
+  - Generate a random 32-byte base64 `SEMAPHORE_ACCESS_KEY_ENCRYPTION` (`head -c 32 /dev/urandom | base64`) and back it up separately from the DB.
+  - Use **PostgreSQL/MySQL** instead of SQLite for multi-user prod, pin image tags (not `:latest`), and pull playbooks from Git instead of a local bind mount.
+  - Deploy **Runners** inside private VPC subnets (or use `aws_ssm`) so EC2 targets don't expose SSH port `22`.
+  - Enforce least-privilege RBAC and expose **Dry Run (`--check`) + Diff (`--diff`)** prompts on sensitive templates.
+- **Semaphore / AWX interview takeaways:**
+  - *Why a Web UI over CLI?* Centralized RBAC, encrypted credentials, audit logs, schedules, and repeatable execution (no raw `.pem` files on laptops).
+  - *What happens if you lose `SEMAPHORE_ACCESS_KEY_ENCRYPTION`?* All stored secrets in the Key Store become unreadable.
+  - *Where are DAG workflows free?* **AWX** (`Workflow Job Templates`) — in Semaphore UI, visual DAGs require paid **Workflows Pro**.
+  - *How does Semaphore differ from AWX at runtime?* Single Go binary (~50 MB) vs. K8s-based control plane + Receptor mesh + isolated Execution Environment pods (~4–6 GB RAM).
+  - *Safe production rollouts?* `--check --diff`, `ansible-lint` in CI, `serial: 1` / canary `--limit`, and idempotent modules.
+- Screenshots: [semaphore-template-types.jpg](./semaphore-template-types.jpg), [semaphore-task-success.jpg](./semaphore-task-success.jpg), [semaphore-curl-verify.jpg](./semaphore-curl-verify.jpg), [semaphore-summary-pro-preview.jpg](./semaphore-summary-pro-preview.jpg) *(Pro-only DEMO banner)*.
+- Article draft: [ARTICLE-semaphore-ui.md](./ARTICLE-semaphore-ui.md).
+
 ## AWS Mapping
 
 | Local Ansible lab | AWS equivalent |
