@@ -19,3 +19,4 @@ Hands-on infrastructure labs.
 - [`ansible/`](ansible/README.md) — Agentless Ansible over real SSH configuring 2 Alpine containers with Jinja2 templates, handlers, and verified idempotency (`changed=5 → changed=0`), plus **Semaphore UI** Web UI:
   - CLI lab: Agentless SSH & idempotency ([Article draft](ansible/ARTICLE.md))
   - Web UI lab: Semaphore UI vs. AWX ([Article draft](ansible/ARTICLE-semaphore-ui.md))
+- [`deployments/`](deployments/README.md) — Practical implementation guide for **Recreate, Rolling, Blue-Green, and Canary** across Ansible, Nginx, Kubernetes, and AWS ECS/ALB + expand-and-contract DB migrations. ([Article draft](deployments/ARTICLE.md), [concept post](https://medium.com/@ashdeepupadhyay/4-deployment-strategies-in-4-lines-66e4d2c25ebd))
