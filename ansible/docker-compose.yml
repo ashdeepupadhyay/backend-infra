@@ -22,3 +22,26 @@ services:
       - "8102:80"
     volumes:
       - ./.ssh/id_ed25519.pub:/tmp/authorized_keys:ro
+
+  semaphore:
+    image: semaphoreui/semaphore:latest
+    ports:
+      - "3001:3000"
+    environment:
+      - SEMAPHORE_DB_DIALECT=sqlite
+      - SEMAPHORE_ADMIN=admin
+      - SEMAPHORE_ADMIN_PASSWORD=admin
+      - SEMAPHORE_ADMIN_NAME=Admin
+      - SEMAPHORE_ADMIN_EMAIL=admin@localhost
+      # Base64-encoded 32 bytes (local lab only — generate a random key in prod)
+      - SEMAPHORE_ACCESS_KEY_ENCRYPTION=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      - TZ=UTC
+    volumes:
+      - semaphore_data:/var/lib/semaphore
+      - ./:/workspace:ro
+    depends_on:
+      - web1
+      - web2
+
+volumes:
+  semaphore_data:
